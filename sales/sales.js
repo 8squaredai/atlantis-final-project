@@ -1,16 +1,27 @@
-/* Atlantis sales dashboard: sign in, then KPIs, two charts and the visit-request table. */
+/* Atlantis sales dashboard: call queue, pipeline, weekly requests, sell-out ranking, request list. */
 (() => {
   'use strict';
-  const $ = (s) => document.querySelector(s);
+  const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const INTEREST = { 'not-sure': 'Not sure yet', '01-03': 'Open loft 01/03', '02-06': '1 bed 02/06', '04-08': '1 bed 04/08', '05-07': '2 bed 05/07', penthouse: 'Penthouse' };
+  const INTEREST = { 'not-sure': 'Not sure yet', '01-03': 'Open loft', '02-06': '1-bed N/S', '04-08': '1-bed E/W', '05-07': '2-bed corner', penthouse: 'Penthouse' };
   const STATUSES = ['new', 'contacted', 'booked', 'visited', 'lost'];
-  let data = null;
+  const STATUS_LABEL = { new: 'New', contacted: 'Contacted', booked: 'Booked', visited: 'Visited', lost: 'Lost' };
+  const STATUS_COLOR = { new: 'var(--s-new)', contacted: 'var(--s-contacted)', booked: 'var(--s-booked)', visited: 'var(--s-visited)', lost: 'var(--s-lost)' };
+  const ON_DARK = { booked: true, visited: true };
+  const PROMISE_MS = 2 * 3600 * 1000;
+  let data = null, tab = 'open';
 
   const api = (url, init) => fetch(url, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } })
     .then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
 
-  // ---------- Sign in / out ----------
+  // ---------- time helpers ----------
+  const fmtDur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 60) return `${m} min`; const h = Math.floor(m / 60); return m % 60 && h < 10 ? `${h} h ${m % 60} min` : h < 48 ? `${h} h` : `${Math.round(h / 24)} days`; };
+  const ago = (iso) => { const ms = Date.now() - Date.parse(iso); return ms < 60000 ? 'just now' : `${fmtDur(ms)} ago`; };
+  const shortDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const received = (iso) => (Date.now() - Date.parse(iso) < 36 * 3600 * 1000 ? ago(iso) : shortDate(iso));
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  // ---------- sign in / out ----------
   function showLogin(msg) { $('#app').hidden = true; $('#login').hidden = false; $('#loginMsg').textContent = msg || ''; $('#loginForm [name=username]').focus(); }
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -30,101 +41,175 @@
     if (r.status !== 200) return showLogin(r.body.error || 'Could not load the dashboard.');
     data = r.body;
     $('#login').hidden = true; $('#app').hidden = false;
-    $('#who').textContent = `Signed in as ${data.user}`;
-    $('#updated').textContent = `Updated ${new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`;
-    renderKpis(); renderPerDay(); renderLayouts(); renderRows();
+    $('#who').textContent = data.user;
+    $('#updated').textContent = `Updated ${new Date(data.now).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`;
+    renderAll();
+  }
+  function renderAll() { renderIntro(); renderQueue(); renderPipeline(); renderWeeks(); renderSellout(); renderRows(); }
+
+  // ---------- intro sentence ----------
+  function renderIntro() {
+    const q = data.queue, waiting = data.requests.filter((r) => r.status === 'new').length;
+    const over = q.filter((r) => Date.now() - Date.parse(r.created_at) > PROMISE_MS).length;
+    let s;
+    if (!waiting) s = 'Every visit request has been answered. Nothing is waiting.';
+    else if (!q.length) s = `<strong>${plural(waiting, 'request is', 'requests are')}</strong> waiting for a first contact. None of them is priority.`;
+    else s = `<strong>${plural(q.length, 'priority visitor', 'priority visitors')}</strong> ${q.length === 1 ? 'is' : 'are'} waiting for a call${over ? `, <strong>${over} past the 2-hour promise</strong>` : ''}. ${waiting - q.length ? `${plural(waiting - q.length, 'more request waits', 'more requests wait')} for an email.` : ''}`;
+    $('#lede').innerHTML = s;
   }
 
-  // ---------- KPI tiles ----------
-  function renderKpis() {
-    const k = data.kpis, diff = k.requests7 - k.requestsPrev7;
-    const tiles = [
-      ['Requests, last 7 days', k.requests7, `${diff === 0 ? 'Same as' : `${Math.abs(diff)} ${diff > 0 ? 'more than' : 'fewer than'}`} the 7 days before (${k.requestsPrev7})`, diff > 0 ? 'up' : diff < 0 ? 'down' : ''],
-      ['Waiting for first contact', k.waiting, k.waitingPriority ? `${k.waitingPriority} of them priority: call within 2 hours` : 'No priority request waiting', k.waitingPriority ? 'down' : ''],
-      ['Priority share', k.priorityShare === null ? '–' : `${k.priorityShare}%`, 'of routed requests (rule R1)', ''],
-      ['Booked or visited', k.booked, 'requests that reached a visit', ''],
-      ['Residences available', k.available, `of ${k.availableOf} on floors 2–22`, ''],
-    ];
-    $('#kpis').innerHTML = tiles.map(([label, value, note, cls]) =>
-      `<div class="kpi"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p><p class="kpi-note ${cls}">${esc(note)}</p></div>`).join('');
+  // ---------- call queue ----------
+  function renderQueue() {
+    const q = data.queue;
+    $('#queue').innerHTML = q.length ? q.map((r) => {
+      const left = PROMISE_MS - (Date.now() - Date.parse(r.created_at)), over = left < 0;
+      const meta = [INTEREST[r.interest] || r.interest, r.unit_id ? `residence ${r.unit_id}` : null, r.preferred_day ? `prefers ${r.preferred_day}` : null].filter(Boolean).join(' · ');
+      return `<li class="q-item">
+        <div class="q-time"><span class="q-due${over ? ' over' : ''}">${over ? `Overdue ${fmtDur(-left)}` : `${fmtDur(left)} left`}</span><span class="q-ago">Asked ${ago(r.created_at)}</span></div>
+        <div class="q-who"><span class="q-name">${esc(r.name)}</span> · <a class="q-phone" href="tel:${esc(String(r.phone || '').replace(/[^\d+]/g, ''))}">${esc(r.phone || 'no phone')}</a><p class="q-meta">${esc(meta)}</p></div>
+        <button type="button" class="q-done" data-contacted="${r.id}">Mark contacted</button>
+      </li>`;
+    }).join('') : '<li class="q-empty">Nobody is waiting for a call. New priority requests appear here.</li>';
+  }
+  $('#queue').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-contacted]'); if (!b) return;
+    setStatus(Number(b.dataset.contacted), 'contacted', b);
+  });
+
+  // ---------- hero + pipeline (tall segmented bar) ----------
+  function renderPipeline() {
+    const p = data.pipeline, total = p.reduce((s, x) => s + x.count, 0) || 1;
+    const waiting = p.find((x) => x.status === 'new').count;
+    $('#heroValue').textContent = waiting.toLocaleString('en-US');
+    $('#heroNote').textContent = data.queue.length ? `${data.queue.length} of them priority (call), ${waiting - data.queue.length} standard (email)` : 'none of them priority';
+    const reached = p.filter((x) => x.status === 'booked' || x.status === 'visited').reduce((s, x) => s + x.count, 0);
+    const closed = total - p.find((x) => x.status === 'new').count - p.find((x) => x.status === 'contacted').count;
+    $('#pipeNote').textContent = `${reached} of ${total} requests reached a booked or completed visit${closed ? ` (${Math.round((reached / closed) * 100)}% of those already decided)` : ''}.`;
+    const bar = $('#segbar');
+    bar.setAttribute('aria-label', p.map((x) => `${STATUS_LABEL[x.status]}: ${x.count}`).join(', '));
+    bar.innerHTML = p.filter((x) => x.count > 0).map((x) => {
+      const share = Math.round((x.count / total) * 100);
+      return `<div class="seg ${ON_DARK[x.status] ? 'on-dark' : 'on-light'}" style="flex:${x.count} 1 0;background:${STATUS_COLOR[x.status]}" tabindex="0" data-tip="${STATUS_LABEL[x.status]}: ${x.count} requests (${share}%)" aria-label="${STATUS_LABEL[x.status]} ${x.count}"><span class="seg-label">${x.count}</span></div>`;
+    }).join('');
+    // Print a number only where it fits inside its block.
+    bar.querySelectorAll('.seg').forEach((s) => { const l = $('.seg-label', s); if (l.offsetWidth + 14 > s.offsetWidth) l.classList.add('hide'); });
+    $('#pipeLegend').innerHTML = p.map((x) => `<li><i style="background:${STATUS_COLOR[x.status]}"></i>${STATUS_LABEL[x.status]}</li>`).join('');
+    $('#pipeTable').innerHTML = `<tr><th>Stage</th><th>Requests</th><th>Share</th></tr>` + p.map((x) => `<tr><td>${STATUS_LABEL[x.status]}</td><td>${x.count}</td><td>${Math.round((x.count / total) * 100)}%</td></tr>`).join('');
   }
 
-  // ---------- Chart: requests per day (stacked bars) ----------
-  function renderPerDay() {
-    const days = data.perDay, W = 560, H = 220, L = 28, B = 26, T = 8, bw = (W - L) / days.length;
-    const max = Math.max(1, ...days.map((d) => d.priority + d.standard + d.unrouted));
-    const step = max > 8 ? Math.ceil(max / 4) : max > 4 ? 2 : 1;
+  // ---------- requests per week (columns) ----------
+  function renderWeeks() {
+    const w = data.weeks, cur = w[w.length - 1], avg = data.kpis.avgPrevWeek;
+    const diff = Math.round(((cur.total - avg) / (avg || 1)) * 100);
+    $('#weekNote').textContent = `This week ${cur.total} requests, ${diff === 0 ? 'the same as' : `${Math.abs(diff)}% ${diff > 0 ? 'above' : 'below'}`} the average of the 7 weeks before (${avg}).`;
+    const W = 520, H = 230, L = 30, R = 8, T = 18, B = 30, plotW = W - L - R, band = plotW / w.length, bw = Math.min(24, band * 0.5);
+    const max = Math.max(...w.map((x) => x.total), avg) * 1.15 || 1;
+    const step = max > 40 ? 20 : max > 20 ? 10 : 5;
     const y = (v) => T + (H - T - B) * (1 - v / max);
     let s = '';
-    for (let v = 0; v <= max; v += step) s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(20,26,43,.08)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-    days.forEach((d, i) => {
-      const x = L + i * bw + 2, w = bw - 4;
-      let base = 0;
-      [['priority', 'var(--priority)'], ['standard', 'var(--standard)'], ['unrouted', 'var(--unrouted)']].forEach(([key, color]) => {
-        const v = d[key]; if (!v) return;
-        s += `<rect x="${x}" y="${y(base + v)}" width="${w}" height="${y(base) - y(base + v)}" fill="${color}"><title>${d.day}: ${v} ${key}</title></rect>`;
-        base += v;
-      });
-      if (i % 7 === 0 || i === days.length - 1) s += `<text x="${x + w / 2}" y="${H - 8}" text-anchor="middle">${new Date(d.day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</text>`;
+    for (let v = 0; v <= max; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    w.forEach((x, i) => {
+      const cx = L + band * i + band / 2, top = y(x.total), base = y(0), r = Math.min(4, base - top);
+      const path = x.total ? `M${cx - bw / 2},${base} V${top + r} Q${cx - bw / 2},${top} ${cx - bw / 2 + r},${top} H${cx + bw / 2 - r} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + r} V${base} Z` : '';
+      const tip = `${shortDate(x.start + 'T12:00:00Z')} – ${shortDate(x.end + 'T12:00:00Z')}: ${x.total} requests, ${x.priority} priority`;
+      s += `<rect class="hit" x="${L + band * i}" y="${T}" width="${band}" height="${H - T - B}" tabindex="0" data-tip="${tip}" aria-label="${tip}"/>`;
+      s += `<path class="mark" d="${path}" fill="${x.current ? 'var(--bar-now)' : 'var(--bar-past)'}"/>`;
+      if (x.current) s += `<text class="ink" x="${cx}" y="${top - 6}" text-anchor="middle">${x.total}</text>`;
+      s += `<text x="${cx}" y="${H - 10}" text-anchor="middle">${x.current ? 'This week' : shortDate(x.start + 'T12:00:00Z')}</text>`;
     });
-    $('#perDay').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Visit requests per day over the last 28 days">${s}</svg>`;
-    $('#dayLegend').innerHTML = '<span><i style="background:var(--priority)"></i>Priority (R1)</span><span><i style="background:var(--standard)"></i>Standard (R2)</span><span><i style="background:var(--unrouted)"></i>Not routed</span>';
+    // 7-week average as a reference line (name and number at its end).
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none"/>`;
+    s += `<text x="${L + 4}" y="${y(avg) - 6}">7-week average ${avg}</text>`;
+    $('#weekChart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Visit requests per week, last 8 weeks">${s}</svg>`;
+    $('#weekTable').innerHTML = `<tr><th>Week</th><th>Requests</th><th>Priority</th></tr>` + w.map((x) => `<tr><td>${shortDate(x.start + 'T12:00:00Z')} – ${shortDate(x.end + 'T12:00:00Z')}</td><td>${x.total}</td><td>${x.priority}</td></tr>`).join('');
   }
 
-  // ---------- Chart: demand vs availability per layout ----------
-  function renderLayouts() {
-    const rows = data.availability, W = 560, rowH = 46, L = 140, R = 40, H = rows.length * rowH + 30;
-    const max = Math.max(1, ...rows.map((r) => Math.max(r.requests, r.available ?? 0)));
+  // ---------- what sells out first (horizontal bars, sorted) ----------
+  function renderSellout() {
+    const rows = data.sellout.filter((r) => r.ratio !== null), top = rows[0];
+    const sold = data.sellout.filter((r) => r.ratio === null);
+    $('#selloutNote').innerHTML = top
+      ? `<strong>${esc(top.label.replace(/ \(.*\)/, ''))}</strong> get ${top.ratio} requests for every residence still available — the likeliest to sell out first.`
+      : 'No layout has residences left.';
+    const W = 520, rowH = 50, L = 0, R = 46, H = rows.length * rowH + 4;
+    const max = Math.max(...rows.map((r) => r.ratio), 0.1);
     const x = (v) => L + (W - L - R) * (v / max);
-    let s = `<g transform="translate(${L},6)"><rect width="10" height="10" fill="var(--demand)"/><text x="16" y="9">Requests</text><rect x="100" width="10" height="10" fill="var(--open)"/><text x="116" y="9">Available</text></g>`;
+    let s = '';
     rows.forEach((r, i) => {
-      const top = 28 + i * rowH;
-      s += `<text x="${L - 10}" y="${top + 17}" text-anchor="end" class="value">${esc(r.label)}</text>`;
-      s += `<rect x="${L}" y="${top}" width="${Math.max(1, x(r.requests) - L)}" height="14" fill="var(--demand)"><title>${r.requests} requests</title></rect><text x="${x(r.requests) + 6}" y="${top + 11}">${r.requests}</text>`;
-      if (r.available === null) s += `<text x="${L}" y="${top + 31}">By private appointment (${r.total} residences)</text>`;
-      else s += `<rect x="${L}" y="${top + 18}" width="${Math.max(1, x(r.available) - L)}" height="14" fill="var(--open)"><title>${r.available} of ${r.total} available</title></rect><text x="${x(r.available) + 6}" y="${top + 29}">${r.available} of ${r.total}</text>`;
+      const t = i * rowH, bx = x(r.ratio), rr = Math.min(4, bx - L);
+      const tip = `${r.label}: ${r.requests} requests in 8 weeks, ${r.available} residences available`;
+      s += `<text class="${i === 0 ? 'ink' : ''}" x="${L}" y="${t + 14}" style="fill:var(--ink)">${esc(r.label)}</text>`;
+      s += `<rect class="hit" x="${L}" y="${t}" width="${W}" height="${rowH - 6}" tabindex="0" data-tip="${tip}" aria-label="${tip}"/>`;
+      s += `<path class="mark" d="M${L},${t + 22} H${bx - rr} Q${bx},${t + 22} ${bx},${t + 22 + rr} V${t + 38 - rr} Q${bx},${t + 38} ${bx - rr},${t + 38} H${L} Z" fill="${i === 0 ? 'var(--bar-now)' : 'var(--bar-past)'}"/>`;
+      s += `<text class="ink" x="${bx + 8}" y="${t + 34}">${r.ratio}</text>`;
     });
-    $('#layouts').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Requests and available residences per layout">${s}</svg>`;
+    $('#selloutChart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Requests per available residence, by layout">${s}</svg>`;
+    const ph = data.penthouse;
+    $('#penthouseNote').textContent = `Requests per available residence, last 8 weeks. Penthouse floors (${ph.residences} residences) are sold by appointment: ${ph.requests} requests.${sold.length ? ` Sold out: ${sold.map((r) => r.label).join(', ')}.` : ''}`;
+    $('#selloutTable').innerHTML = `<tr><th>Layout</th><th>Requests (8 weeks)</th><th>Available</th><th>Requests per residence</th></tr>` + data.sellout.map((r) => `<tr><td>${esc(r.label)}</td><td>${r.requests}</td><td>${r.available}</td><td>${r.ratio ?? 'sold out'}</td></tr>`).join('');
   }
 
-  // ---------- Table ----------
+  // ---------- request list ----------
+  const TABS = { open: ['new', 'contacted'], won: ['booked', 'visited'], lost: ['lost'], all: STATUSES };
   function renderRows() {
-    const route = $('#fRoute').value, status = $('#fStatus').value;
-    const list = data.requests.filter((r) => (!route || r.route === route) && (!status || r.status === status));
+    const list = data.requests.filter((r) => TABS[tab].includes(r.status));
     $('#rows').innerHTML = list.length ? list.map((r) => `
-      <tr>
-        <td class="num">${r.id}</td>
-        <td>${esc(new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}<span class="sub">${esc(new Date(r.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}</span></td>
-        <td>${esc(r.name)}<span class="sub">${esc(r.email)}${r.phone ? ' · ' + esc(r.phone) : ''}</span></td>
-        <td>${esc(INTEREST[r.interest] || r.interest || '–')}${r.unit_id ? `<span class="sub">Residence ${esc(r.unit_id)}</span>` : ''}</td>
-        <td>${esc(r.preferred_day || '–')}</td>
-        <td>${r.route ? `<span class="badge ${r.route}">${r.route === 'priority' ? 'Priority' : 'Standard'}</span><span class="sub">${esc(r.assigned_to || '')}</span>` : '<span class="badge none">Not routed</span>'}</td>
-        <td class="why">${esc(r.agent_reason || '–')}</td>
-        <td><select data-id="${r.id}" class="status-${esc(r.status)}" aria-label="Status of request ${r.id}">${STATUSES.map((s) => `<option${s === r.status ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
-      </tr>`).join('') : '<tr><td colspan="8" class="empty">No requests match these filters.</td></tr>';
+      <tr class="row" data-id="${r.id}" tabindex="0" aria-expanded="false">
+        <td class="when">${esc(received(r.created_at))}</td>
+        <td>${esc(r.name)}${r.phone ? `<span class="phone">${esc(r.phone)}</span>` : ''}</td>
+        <td>${esc(INTEREST[r.interest] || r.interest || '–')}${r.unit_id ? `<span class="unit">${esc(r.unit_id)}</span>` : ''}</td>
+        <td>${r.route === 'priority' ? '<span class="route-p">Priority</span>' : r.route ? '<span class="route-s">Standard</span>' : '<span class="route-s">Not routed</span>'}</td>
+        <td><span class="status"><i style="background:${STATUS_COLOR[r.status]}"></i><select data-id="${r.id}" aria-label="Status of ${esc(r.name)}">${STATUSES.map((s) => `<option value="${s}"${s === r.status ? ' selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}</select></span></td>
+      </tr>`).join('') : '<tr><td colspan="5" class="empty">No requests here.</td></tr>';
     const samples = data.requests.filter((r) => r.source === 'sample').length;
-    $('#sampleNote').textContent = samples ? `${samples} of these requests are sample data for the demo (names "Sample visitor …").` : '';
+    $('#tableNote').textContent = `${plural(list.length, 'request', 'requests')}. Click a row for details.${samples ? ` ${samples} of all requests are sample data for the demo.` : ''}`;
   }
-  $('#fRoute').addEventListener('change', renderRows);
-  $('#fStatus').addEventListener('change', renderRows);
-
-  // Status change → saved in Supabase through /api/sales.
-  $('#rows').addEventListener('change', async (e) => {
-    const sel = e.target.closest('select[data-id]'); if (!sel) return;
-    const id = Number(sel.dataset.id), row = data.requests.find((r) => r.id === id), before = row.status;
-    sel.classList.add('saving'); sel.disabled = true;
-    const r = await api('/api/sales', { method: 'PATCH', body: JSON.stringify({ id, status: sel.value }) });
-    sel.classList.remove('saving'); sel.disabled = false;
-    if (r.status === 401) return showLogin('Your session ended. Please sign in again.');
-    if (r.status !== 200) { sel.value = before; alert(r.body.error || 'Could not save the status.'); return; }
-    row.status = r.body.status;
-    sel.className = `status-${row.status}`;
-    const k = data.kpis;
-    k.waiting = data.requests.filter((x) => x.status === 'new').length;
-    k.waitingPriority = data.requests.filter((x) => x.status === 'new' && x.route === 'priority').length;
-    k.booked = data.requests.filter((x) => x.status === 'booked' || x.status === 'visited').length;
-    renderKpis();
+  $('#tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    tab = b.dataset.tab;
+    document.querySelectorAll('#tabs [data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    renderRows();
   });
+  function toggleDetail(tr) {
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('detail')) { next.remove(); tr.classList.remove('open'); tr.setAttribute('aria-expanded', 'false'); return; }
+    const r = data.requests.find((x) => x.id === Number(tr.dataset.id)); if (!r) return;
+    const d = document.createElement('tr');
+    d.className = 'detail';
+    d.innerHTML = `<td colspan="5"><dl>
+      <dt>Request</dt><dd>#${r.id} · ${esc(new Date(r.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}</dd>
+      <dt>Email</dt><dd>${esc(r.email)}</dd>
+      <dt>Preferred day</dt><dd>${esc(r.preferred_day || '–')}</dd>
+      <dt>Handled by</dt><dd>${esc(r.assigned_to || 'Not routed yet')}</dd>
+      <dt>Agent's reason</dt><dd>${esc(r.agent_reason || '–')}</dd>
+      <dt>Promised to visitor</dt><dd>${esc(r.next_step || '–')}</dd>
+    </dl></td>`;
+    tr.after(d); tr.classList.add('open'); tr.setAttribute('aria-expanded', 'true');
+  }
+  $('#rows').addEventListener('click', (e) => { if (e.target.closest('select')) return; const tr = e.target.closest('tr.row'); if (tr) toggleDetail(tr); });
+  $('#rows').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr.row')) { e.preventDefault(); toggleDetail(e.target); } });
+  $('#rows').addEventListener('change', (e) => { const sel = e.target.closest('select[data-id]'); if (sel) setStatus(Number(sel.dataset.id), sel.value, sel); });
+
+  // ---------- save a status change, then redraw what depends on it ----------
+  async function setStatus(id, status, el) {
+    const row = data.requests.find((r) => r.id === id); if (!row) return;
+    const before = row.status; el.disabled = true;
+    const r = await api('/api/sales', { method: 'PATCH', body: JSON.stringify({ id, status }) });
+    el.disabled = false;
+    if (r.status === 401) return showLogin('Your session ended. Please sign in again.');
+    if (r.status !== 200) { if (el.tagName === 'SELECT') el.value = before; alert(r.body.error || 'Could not save the status.'); return; }
+    row.status = r.body.status;
+    data.queue = data.queue.filter((q) => !(q.id === id && row.status !== 'new'));
+    data.pipeline = STATUSES.map((s) => ({ status: s, count: data.requests.filter((x) => x.status === s).length }));
+    renderIntro(); renderQueue(); renderPipeline(); renderRows();
+  }
+
+  // ---------- tooltip for every mark with data-tip ----------
+  const tip = $('#tip');
+  const showTip = (el, x, y) => { tip.textContent = el.dataset.tip; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = `${Math.min(x + 14, innerWidth - w - 8)}px`; tip.style.top = `${y + 14}px`; };
+  document.addEventListener('mousemove', (e) => { const el = e.target.closest('[data-tip]'); if (el) showTip(el, e.clientX, e.clientY); else tip.hidden = true; });
+  document.addEventListener('focusin', (e) => { const el = e.target.closest('[data-tip]'); if (el) { const b = el.getBoundingClientRect(); showTip(el, b.left + b.width / 2, b.top); } });
+  document.addEventListener('focusout', () => { tip.hidden = true; });
 
   load();
 })();

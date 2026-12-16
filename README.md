@@ -46,14 +46,7 @@ n8n holds no database key; `api/visit.js` saves the decision.
 
 ## Next steps
 
-1. **Redesign the sales page** (it currently looks like a generic template):
-   - "Call now" queue on top: priority requests still waiting, with time left on the 2-hour promise.
-   - One pipeline bar (new → contacted → booked → visited, lost) instead of five equal KPI tiles.
-   - "What sells out first": requests per available residence per layout, sorted, with a one-line takeaway.
-   - Weekly requests (8 weeks) instead of near-empty daily bars.
-   - Calmer table: one line per row, open requests by default, agent reason on demand, status as dot + word.
-   - Fewer colours: gold only for "act now".
-   - More realistic sample data (busier on office days Sat–Wed, uneven weeks).
+1. ~~Redesign the sales page~~ done: call queue with the 2-hour promise, pipeline bar, requests per week, "what sells out first", calmer request list.
 2. Session 4 on the sales page: "Explain with AI" and "AI proposes, you approve" (actions through the course Action Lab: email + Trello).
 3. Session 3 actions: GitHub issue, justified number change (e.g. price) saved in Supabase.
 4. Deploy to Vercel (own project) and add the env vars there; change the sales password.

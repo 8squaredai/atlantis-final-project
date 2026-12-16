@@ -1,18 +1,23 @@
 // /api/sales — data for the sales-team dashboard. Signed-in staff only (see _auth.js).
-// GET   → { kpis, perDay, requests, availability }
+// GET   → { user, now, queue, pipeline, weeks, sellout, kpis, requests }
 // PATCH { id, status } → changes the follow-up status of one visit request.
 // Uses the Supabase secret key server-side; visitors can never read visit requests.
 import { sessionUser } from "./_auth.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://bfngqqkfqvxhpvsaytdn.supabase.co";
 const STATUSES = ["new", "contacted", "booked", "visited", "lost"];
+const DAY = 86400000, WEEKS = 8;
+const LAYOUTS = [
+  ["05-07", ["05", "07"], "2-bedroom corners (05 / 07)"],
+  ["01-03", ["01", "03"], "Open lofts (01 / 03)"],
+  ["04-08", ["04", "08"], "1-bedroom, east & west (04 / 08)"],
+  ["02-06", ["02", "06"], "1-bedroom, north & south (02 / 06)"],
+];
+
 const db = (path, init = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
   ...init,
   headers: { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json", Accept: "application/json", ...(init.headers || {}) },
 });
-
-const DAY = 86400000;
-const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -34,49 +39,56 @@ export default async function handler(req, res) {
 
   try {
     const [reqRes, unitRes] = await Promise.all([
-      db("visit_requests?select=id,created_at,name,email,phone,interest,preferred_day,unit_id,source,status,route,rule_id,assigned_to,agent_reason,routed_at&order=created_at.desc&limit=500"),
+      db("visit_requests?select=id,created_at,name,email,phone,interest,preferred_day,unit_id,source,status,route,rule_id,assigned_to,agent_reason,next_step&order=created_at.desc&limit=1000"),
       db("units?select=id,floor,unit_type,status"),
     ]);
     if (!reqRes.ok || !unitRes.ok) return res.status(502).json({ error: "Couldn't load data from the database." });
     const requests = await reqRes.json(), units = await unitRes.json();
+    const now = Date.now(), age = (r) => now - Date.parse(r.created_at);
 
-    const now = Date.now();
-    const last7 = requests.filter((r) => now - Date.parse(r.created_at) < 7 * DAY);
-    const prev7 = requests.filter((r) => { const a = now - Date.parse(r.created_at); return a >= 7 * DAY && a < 14 * DAY; });
-    const routed = requests.filter((r) => r.route);
-    const regular = units.filter((u) => u.floor <= 22);
-    const open = regular.filter((u) => u.status === "available" || u.status === "last");
+    // Who to call now: priority requests nobody has contacted yet, oldest first.
+    const queue = requests.filter((r) => r.route === "priority" && r.status === "new")
+      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+      .map(({ id, created_at, name, phone, email, interest, unit_id, preferred_day }) => ({ id, created_at, name, phone, email, interest, unit_id, preferred_day }));
 
-    // Requests per day, last 28 days, split by route.
-    const perDay = [];
-    for (let i = 27; i >= 0; i--) {
-      const day = isoDay(now - i * DAY);
-      const rows = requests.filter((r) => isoDay(r.created_at) === day);
-      perDay.push({ day, priority: rows.filter((r) => r.route === "priority").length, standard: rows.filter((r) => r.route === "standard").length, unrouted: rows.filter((r) => !r.route).length });
+    // Pipeline: how many requests are at each stage.
+    const pipeline = STATUSES.map((s) => ({ status: s, count: requests.filter((r) => r.status === s).length }));
+
+    // Requests per week, last 8 weeks (week 8 = the 7 days up to now).
+    const weeks = [];
+    for (let w = WEEKS - 1; w >= 0; w--) {
+      const rows = requests.filter((r) => age(r) >= w * 7 * DAY && age(r) < (w + 1) * 7 * DAY);
+      weeks.push({
+        start: new Date(now - (w + 1) * 7 * DAY + DAY).toISOString().slice(0, 10),
+        end: new Date(now - w * 7 * DAY).toISOString().slice(0, 10),
+        total: rows.length,
+        priority: rows.filter((r) => r.route === "priority").length,
+        current: w === 0,
+      });
     }
 
-    // Availability and interest per layout pair.
-    const PAIRS = [["01-03", ["01", "03"], "Open loft"], ["02-06", ["02", "06"], "1 bedroom (N/S)"], ["04-08", ["04", "08"], "1 bedroom (E/W)"], ["05-07", ["05", "07"], "2 bedrooms"]];
-    const availability = PAIRS.map(([key, codes, label]) => ({
-      key, label,
-      available: open.filter((u) => codes.includes(u.unit_type)).length,
-      total: regular.filter((u) => codes.includes(u.unit_type)).length,
-      requests: requests.filter((r) => r.interest === key).length,
-    }));
-    availability.push({ key: "penthouse", label: "Penthouse (23–24)", available: null, total: units.filter((u) => u.floor >= 23).length, requests: requests.filter((r) => r.interest === "penthouse").length });
+    // What sells out first: requests in the last 8 weeks per residence still available (floors 2–22).
+    const recent = requests.filter((r) => age(r) < WEEKS * 7 * DAY);
+    const open = units.filter((u) => u.floor <= 22 && (u.status === "available" || u.status === "last"));
+    const sellout = LAYOUTS.map(([key, codes, label]) => {
+      const available = open.filter((u) => codes.includes(u.unit_type)).length;
+      const n = recent.filter((r) => r.interest === key).length;
+      return { key, label, requests: n, available, ratio: available ? Math.round((n / available) * 10) / 10 : null };
+    }).sort((a, b) => (b.ratio ?? Infinity) - (a.ratio ?? Infinity));
+    const penthouse = { requests: recent.filter((r) => r.interest === "penthouse").length, residences: units.filter((u) => u.floor >= 23).length };
+
+    const last7 = weeks[WEEKS - 1].total;
+    const avgPrev = Math.round((weeks.slice(0, -1).reduce((s, w) => s + w.total, 0) / (WEEKS - 1)) * 10) / 10;
 
     return res.status(200).json({
-      user,
+      user, now: new Date(now).toISOString(),
+      queue, pipeline, weeks, sellout, penthouse,
       kpis: {
-        requests7: last7.length, requestsPrev7: prev7.length,
-        priorityShare: routed.length ? Math.round((routed.filter((r) => r.route === "priority").length / routed.length) * 100) : null,
         waiting: requests.filter((r) => r.status === "new").length,
-        waitingPriority: requests.filter((r) => r.status === "new" && r.route === "priority").length,
-        booked: requests.filter((r) => r.status === "booked" || r.status === "visited").length,
-        available: open.length, availableOf: regular.length,
+        requests7: last7, avgPrevWeek: avgPrev,
+        available: open.length, availableOf: units.filter((u) => u.floor <= 22).length,
       },
-      perDay, availability,
-      requests: requests.slice(0, 200),
+      requests: requests.slice(0, 500),
     });
   } catch (err) {
     console.error(err);

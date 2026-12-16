@@ -33,44 +33,73 @@
   </header>
 
   <main class="wrap">
-    <div class="head">
-      <h1>Sales overview</h1>
+    <section class="intro">
+      <h1 id="headline">Today's follow-ups</h1>
+      <p class="lede" id="lede"></p>
       <p class="muted small" id="updated"></p>
-    </div>
+    </section>
 
-    <section class="kpis" id="kpis" aria-label="Key figures"></section>
+    <section class="top">
+      <div class="panel queue" aria-labelledby="queueTitle">
+        <div class="panel-head">
+          <h2 id="queueTitle">Call now</h2>
+          <p class="muted small">Priority requests nobody has contacted yet, oldest first. We promise a call within 2 hours.</p>
+        </div>
+        <ol class="queue-list" id="queue"></ol>
+      </div>
 
-    <section class="grid2">
-      <figure class="card">
-        <figcaption><h2>Visit requests per day</h2><p class="muted small">Last 28 days, by the agent's route</p></figcaption>
-        <div class="legend" id="dayLegend"></div>
-        <div id="perDay" class="chart"></div>
+      <div class="panel side">
+        <div class="hero">
+          <p class="hero-label">Waiting for a first contact</p>
+          <p class="hero-value" id="heroValue">–</p>
+          <p class="muted small" id="heroNote"></p>
+        </div>
+        <div class="pipeline">
+          <h2>Where requests stand</h2>
+          <p class="muted small" id="pipeNote"></p>
+          <div class="segbar" id="segbar" role="img"></div>
+          <ul class="legend" id="pipeLegend"></ul>
+          <details class="tableview"><summary>Show as table</summary><table id="pipeTable"></table></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="charts">
+      <figure class="panel">
+        <figcaption><h2>Requests per week</h2><p class="lede-sm" id="weekNote"></p></figcaption>
+        <div class="chart" id="weekChart"></div>
+        <details class="tableview"><summary>Show as table</summary><table id="weekTable"></table></details>
       </figure>
-      <figure class="card">
-        <figcaption><h2>Demand vs. availability</h2><p class="muted small">Requests per layout and residences still available (floors 2–22)</p></figcaption>
-        <div id="layouts" class="chart"></div>
+      <figure class="panel">
+        <figcaption><h2>What sells out first</h2><p class="lede-sm" id="selloutNote"></p></figcaption>
+        <div class="chart" id="selloutChart"></div>
+        <p class="muted small" id="penthouseNote"></p>
+        <details class="tableview"><summary>Show as table</summary><table id="selloutTable"></table></details>
       </figure>
     </section>
 
-    <section class="card">
+    <section class="panel">
       <div class="table-head">
-        <div><h2>Visit requests</h2><p class="muted small">Newest first. Change the status as you follow up.</p></div>
-        <div class="filters">
-          <label>Route <select id="fRoute"><option value="">All</option><option value="priority">Priority</option><option value="standard">Standard</option></select></label>
-          <label>Status <select id="fStatus"><option value="">All</option><option>new</option><option>contacted</option><option>booked</option><option>visited</option><option>lost</option></select></label>
+        <h2>All requests</h2>
+        <div class="tabs" role="tablist" id="tabs">
+          <button role="tab" data-tab="open" aria-selected="true">Open</button>
+          <button role="tab" data-tab="won" aria-selected="false">Booked &amp; visited</button>
+          <button role="tab" data-tab="lost" aria-selected="false">Lost</button>
+          <button role="tab" data-tab="all" aria-selected="false">All</button>
         </div>
       </div>
       <div class="table-scroll">
-        <table>
-          <thead><tr><th>#</th><th>Received</th><th>Visitor</th><th>Interest</th><th>Day</th><th>Route</th><th>Why (agent)</th><th>Status</th></tr></thead>
+        <table class="requests">
+          <thead><tr><th>Received</th><th>Visitor</th><th>Interest</th><th>Route</th><th>Status</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
-      <p class="muted small" id="sampleNote"></p>
+      <p class="muted small" id="tableNote"></p>
     </section>
   </main>
 </div>
 
+<div class="tip" id="tip" role="tooltip" hidden></div>
 <script src="/sales/sales.js"></script>
 </body>
 </html>
