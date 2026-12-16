@@ -1,0 +1,11 @@
+{
+  "name": "atlantis-final",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.9.0"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-15T23:36:02.766Z",
+        "reason": "Claude: the sales page reuses the existing Atlantis site typography (Inter + Cormorant Garamond in styles.css, which predates this session)"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "sales/index.html"
+        ],
+        "createdAt": "2026-12-15T23:36:02.782Z",
+        "reason": "Claude: matches the existing Atlantis site background --paper #f6f3ee in styles.css, which predates this session"
+      }
+    ]
+  }
+}

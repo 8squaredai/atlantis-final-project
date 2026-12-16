@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atlantis · Residences above San Juan Bay</title>
+<meta name="description" content="Concept demo: an interactive website for Atlantis, San Juan. Choose a floor, explore a residence in 3D and step inside.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="ask.css">
+</head>
+<body>
+
+<div class="demo-pill" role="note">Concept demo · not the official Atlantis website</div>
+
+<header class="topbar" id="topbar">
+  <a href="#experience" class="brand" aria-label="Atlantis home"><img src="assets/img/atlantis-logo.png" alt="Atlantis"></a>
+  <nav class="nav" aria-label="Main">
+    <a href="#residences" data-panel="residences">Residences</a>
+    <a href="#amenities" data-panel="amenities">Amenities</a>
+    <a href="#location" data-panel="location">Location</a>
+    <a href="#visit" data-panel="visit" class="nav-cta">Contact</a>
+  </nav>
+</header>
+
+<dialog class="info-dialog" id="infoDialog" aria-label="Property information">
+  <div class="info-dialog-bar"><span>Atlantis</span><button type="button" id="closeInfo" aria-label="Close property information">Close <span aria-hidden="true">×</span></button></div>
+  <div id="infoContent"></div>
+</dialog>
+
+<!-- ============ 1. Interactive tower ============ -->
+<section class="experience" id="experience" aria-label="Choose a floor">
+  <div class="stage" id="stage">
+    <img class="layer" id="towerDay" src="assets/img/tower-day-4k.png" alt="Atlantis tower at early evening, artist's rendering">
+    <img class="layer tower-lit" id="towerLit" src="assets/img/tower-hover-lit.webp" alt="" aria-hidden="true">
+    <video class="layer hidden" id="vidLow" data-src="assets/video/a-low.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+    <video class="layer hidden" id="vidTop" data-src="assets/video/a-top.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+    <img class="layer hidden" id="nightLow" data-src="assets/img/night-low-4k-optimized.jpg" alt="" aria-hidden="true">
+    <img class="layer hidden" id="nightTop" data-src="assets/img/night-top-4k-optimized.jpg" alt="" aria-hidden="true">
+    <div class="floor-glow hidden" id="floorGlow" aria-hidden="true"></div>
+    <div class="floors" id="floors" role="group" aria-label="Floors 1 to 24"></div>
+  </div>
+
+  <div class="hero-shade" aria-hidden="true"></div>
+
+  <div class="hero-copy" id="heroCopy">
+    <h1 class="visually-hidden">Atlantis residences</h1>
+    <p class="hint">Select a floor to explore</p>
+  </div>
+
+  <div class="floor-card hidden" id="floorCard" role="status" aria-live="polite"></div>
+  <p class="render-note">Artist's rendering</p>
+</section>
+
+<!-- ============ 2. Floor view ============ -->
+<div class="overlay hidden" id="floorView" role="dialog" aria-modal="true" aria-labelledby="floorTitle">
+  <div class="ov-top">
+    <button class="back" data-action="close-floor"><span aria-hidden="true">←</span> Tower</button>
+    <div>
+      <p class="eyebrow light">Atlantis</p>
+      <h2 id="floorTitle">Floor 14</h2>
+    </div>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="sw available"></span>Available</li>
+      <li><span class="sw last"></span>Only 1 left</li>
+      <li><span class="sw sold"></span>Sold out</li>
+    </ul>
+  </div>
+
+  <div class="plate-wrap" id="plateWrap">
+    <div class="plate">
+      <svg viewBox="20 18 395 314" id="plateSvg" role="group" aria-label="Residences on this floor"></svg>
+      <span class="north" aria-hidden="true">N ↑</span>
+    </div>
+    <aside class="plate-side" id="plateSide" aria-live="polite">
+      <p class="eyebrow light">Choose a residence</p>
+      <p class="muted">Eight residences per floor around a central core. Hover or tap a residence to see it.</p>
+    </aside>
+  </div>
+
+  <div class="penthouse hidden" id="penthouse">
+    <p class="eyebrow light" id="phEyebrow">Penthouse level</p>
+    <h3>Layouts and availability<br>by private appointment</h3>
+    <p class="muted">The top floors are presented personally by the sales team.</p>
+    <button class="btn gold" data-action="book" data-res="Penthouse">Request a private viewing</button>
+  </div>
+
+  <p class="sample-note">Availability is loaded from the sales database. The figures are sample data for this demo; sold-out and "only 1 left" labels are taken from the developer's current site.</p>
+</div>
+
+<!-- ============ 2b. Floor in 3D (MAGI clip: floor separates from the tower) ============ -->
+<div class="overlay f3 hidden" id="floor3d" role="dialog" aria-modal="true" aria-labelledby="f3Title">
+  <div class="f3-frame" id="f3Frame">
+    <video class="f3-layer" id="vidF" data-src="assets/video/floor-separate.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+    <video class="f3-layer hidden" id="vidFH" data-src="assets/video/floor-separate-high.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+    <img class="f3-layer hidden" id="f3End" src="assets/img/floor-3d-end.jpg" alt="3D model of a typical Atlantis floor, artist's rendering">
+    <div class="f3-layer f3-dim" aria-hidden="true"></div>
+    <!-- Same frame, kept sharp and revealed only inside the focused residence (the base above is softly blurred). -->
+    <img class="f3-layer f3-sharp" id="f3Sharp" src="assets/img/floor-3d-end.jpg" alt="" aria-hidden="true">
+    <svg class="f3-svg hidden" id="f3Svg" viewBox="0 0 1920 1080" role="group" aria-label="Residences on this floor"></svg>
+    <div class="f3-pills hidden" id="f3Pills" aria-hidden="true"></div>
+  </div>
+  <div class="f3-top hidden" id="f3Top">
+    <button class="back" data-action="close-f3"><span aria-hidden="true">←</span> Tower</button>
+    <div>
+      <p class="eyebrow light">Atlantis</p>
+      <h2 id="f3Title">Floor 14</h2>
+    </div>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="sw available"></span>Available</li>
+      <li><span class="sw last"></span>Only 1 left</li>
+      <li><span class="sw sold"></span>Sold out</li>
+    </ul>
+  </div>
+  <aside class="f3-side hidden" id="f3Side" aria-live="polite"></aside>
+  <p class="f3-note hidden" id="f3Note">Artist's rendering · availability per floor is sample data</p>
+</div>
+
+<!-- ============ 3. Residence view ============ -->
+<div class="overlay hidden" id="resView" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+  <div class="res-stage" id="resStage">
+    <div class="res-frame">
+      <img class="layer" id="cutaway" src="assets/img/cutaway-05.jpg" alt="3D model of residence 05, artist's rendering">
+      <video class="layer hidden" id="vidC" data-src="assets/video/c-flyin.mp4" muted playsinline preload="none" aria-hidden="true"></video>
+      <img class="layer hidden" id="livingReal" src="assets/img/living-05.jpg" alt="Living room of model residence 05 with corner windows over San Juan Bay, real photo">
+      <!-- Walkthrough: continues straight after the dive; pauses in each room are real photos of the model unit. -->
+      <video class="layer hidden" id="vidTour" data-src="assets/video/tour-05.mp4" muted playsinline preload="none" aria-hidden="true"></video>
+    </div>
+    <p class="res-label" id="resLabel">Artist's rendering · 3D model</p>
+  </div>
+
+  <div class="tour-hud hidden" id="tourHud">
+    <button class="back" data-action="close-res"><span aria-hidden="true">←</span> Back to floor</button>
+    <p class="tour-room" id="tourRoom" aria-live="polite"></p>
+    <div class="tour-hud-right">
+      <button class="tour-play" id="tourPlay" data-action="tour-toggle" aria-label="Pause tour">
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+      </button>
+      <button class="btn gold" data-action="book">Book a visit</button>
+    </div>
+  </div>
+
+  <div class="res-plan hidden" id="resPlan">
+    <img id="resPlanImg" src="assets/plans/05.jpg" alt="Floor plan" loading="lazy">
+  </div>
+
+  <button class="back res-back" data-action="close-res"><span aria-hidden="true">←</span> Floor</button>
+
+  <aside class="res-panel" id="resPanel">
+    <p class="eyebrow light" id="resEyebrow">Floor 14 · Southeast corner</p>
+    <h2 id="resTitle">Residence 05</h2>
+    <p class="res-type" id="resType">2 bedrooms · 2 bathrooms</p>
+    <p class="status-badge available" id="resStatus">Available</p>
+    <p class="muted" id="resDesc"></p>
+    <div class="res-actions">
+      <button class="btn gold" id="stepInside" data-action="step-inside">Step inside</button>
+      <button class="btn ghost" data-action="open-plan">Floor plan</button>
+      <button class="btn ghost" data-action="book">Book a visit</button>
+    </div>
+    <div class="res-photos" id="resPhotos"></div>
+  </aside>
+
+  <div class="tour hidden" id="tour">
+    <p class="eyebrow light">Real photos · model residence 05</p>
+    <div class="tour-strip" id="tourStrip"></div>
+    <div class="tour-actions">
+      <button class="btn ghost" data-action="close-res">Back to floor</button>
+      <button class="btn ghost" data-action="replay-tour"><span aria-hidden="true">↻</span> Replay tour</button>
+      <button class="btn gold" data-action="book">Book a visit</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Lightbox ============ -->
+<div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer">
+  <button class="lb-close" data-action="close-lb" aria-label="Close">×</button>
+  <button class="lb-nav prev" data-action="lb-prev" aria-label="Previous image">‹</button>
+  <figure><img id="lbImg" src="assets/plans/05.jpg" alt="" loading="lazy"><figcaption id="lbCap"></figcaption></figure>
+  <button class="lb-nav next" data-action="lb-next" aria-label="Next image">›</button>
+</div>
+
+<main hidden>
+  <!-- Intro -->
+  <section class="section intro" id="intro">
+    <div class="wrap two">
+      <div>
+        <p class="eyebrow">The building</p>
+        <h2>Right in the center of San Juan, less than a mile from Old San Juan</h2>
+      </div>
+      <div>
+        <p>Atlantis is a 24-floor residential tower by Miramar Bay. Loft-style residences with 9′6″ exposed-concrete ceilings and floor-to-ceiling windows, tailor-made so you can create your own environment.</p>
+        <p>Walk across the Dos Hermanos bridge to Condado, bike to Old San Juan, or have an early-morning coffee by the bay.</p>
+      </div>
+    </div>
+    <dl class="wrap stats">
+      <div><dt>24</dt><dd>Floors</dd></div>
+      <div><dt>8</dt><dd>Residences per floor</dd></div>
+      <div><dt>776–1,351</dt><dd>Square feet</dd></div>
+      <div><dt>$269,900</dt><dd>Prices from*</dd></div>
+    </dl>
+  </section>
+
+  <!-- Residences -->
+  <section class="section residences" id="residences">
+    <div class="wrap">
+      <p class="eyebrow">Residences</p>
+      <h2>Eight layouts on every floor</h2>
+      <p class="lead">Mirrored pairs sit on opposite sides of the tower. Tap a residence for its floor plan and photos.</p>
+      <div class="res-grid" id="resGrid"></div>
+    </div>
+  </section>
+
+  <!-- Finishes -->
+  <section class="section finishes" id="finishes">
+    <div class="wrap two">
+      <figure class="photo tall"><img src="assets/photos/space-05/07.jpg" alt="Kitchen with island in model residence 05" loading="lazy"><figcaption>Real photo · residence 05 kitchen</figcaption></figure>
+      <div>
+        <p class="eyebrow">Finishes</p>
+        <h2>Every residence has</h2>
+        <ul class="ticks">
+          <li>9′6″ exposed-concrete ceilings</li>
+          <li>12 × 24″ full-slab tiles</li>
+          <li>State-of-the-art kitchen, Cebrano-laminate cabinets</li>
+          <li>White quartz counter tops</li>
+          <li>Frosted-glass doors</li>
+          <li>Grohe dishwasher</li>
+          <li>Central air conditioning</li>
+          <li>Underground parking · 60+ visitor spaces</li>
+        </ul>
+        <h3>Bathrooms</h3>
+        <ul class="ticks">
+          <li>Grohe faucets</li>
+          <li>Ceramic tile walls</li>
+          <li>Mosaic glass shower floors</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Amenities -->
+  <section class="section amenities" id="amenities">
+    <div class="wrap">
+      <p class="eyebrow">Amenities</p>
+      <h2>Stay in &amp; chill out</h2>
+      <ul class="chips">
+        <li>Concierge 24/7</li><li>Security</li><li>Fitness center</li><li>Business center</li><li>Atlantis Lounge with Wi-Fi</li>
+      </ul>
+      <div class="am-grid">
+        <figure class="photo"><img src="assets/photos/amenities/01.jpg" alt="Amenity at Atlantis" loading="lazy"></figure>
+        <figure class="photo"><img src="assets/photos/amenities/02.jpg" alt="Amenity at Atlantis" loading="lazy"></figure>
+        <figure class="photo"><img src="assets/photos/amenities/03.jpg" alt="Amenity at Atlantis" loading="lazy"></figure>
+        <figure class="photo"><img src="assets/photos/amenities/04.jpg" alt="Amenity at Atlantis" loading="lazy"></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Location -->
+  <section class="section location" id="location">
+    <div class="wrap two">
+      <div>
+        <p class="eyebrow">Location</p>
+        <h2>Get up &amp; go</h2>
+        <ul class="ticks">
+          <li>Walk across the Dos Hermanos bridge to Condado</li>
+          <li>Bike to Old San Juan, less than a mile away</li>
+          <li>Morning coffee by Miramar Bay</li>
+        </ul>
+        <p class="muted small">404 Ponce de León Ave., San Juan, Puerto Rico</p>
+      </div>
+      <figure class="photo wide"><img src="assets/photos/exterior/01.jpg" alt="Aerial view of Atlantis and San Juan" loading="lazy"><figcaption>Real photo · aerial view</figcaption></figure>
+    </div>
+  </section>
+
+  <!-- Offer -->
+  <section class="offer">
+    <div class="wrap">
+      <p class="eyebrow light">Limited-time offer*</p>
+      <p class="offer-line">100% financing (FHA/VA) + $10,000 bonus</p>
+      <a href="#visit" class="btn gold">Book a visit</a>
+    </div>
+  </section>
+
+  <!-- Visit -->
+  <section class="section visit" id="visit">
+    <div class="wrap two">
+      <div>
+        <p class="eyebrow">Sales office &amp; model residences</p>
+        <h2>Book a visit</h2>
+        <p>Saturday to Wednesday, 11am – 5pm</p>
+        <p><a class="phone" href="tel:+17874302828">(787) 430-2828</a></p>
+        <p class="muted small">404 Ponce de León Ave., San Juan, PR</p>
+      </div>
+      <form class="form" id="visitForm" novalidate>
+        <p class="visit-for" id="visitFor" aria-live="polite"></p>
+        <label>Name<input name="name" autocomplete="name" required></label>
+        <label>Email<input name="email" type="email" autocomplete="email" required></label>
+        <label>Phone<input name="phone" type="tel" autocomplete="tel"></label>
+        <label>Interested in
+          <select name="interest" id="interest">
+            <option value="not-sure">Not sure yet</option>
+            <option value="01-03">Residence 01 / 03</option>
+            <option value="02-06">Residence 02 / 06</option>
+            <option value="04-08">Residence 04 / 08</option>
+            <option value="05-07">Residence 05 / 07</option>
+            <option value="penthouse">Penthouse</option>
+          </select>
+        </label>
+        <label>Preferred day
+          <select name="day"><option>Saturday</option><option>Sunday</option><option>Monday</option><option>Tuesday</option><option>Wednesday</option></select>
+        </label>
+        <button class="btn gold" type="submit">Request visit</button>
+        <p class="form-msg hidden" id="formMsg" role="status"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="footer" hidden>
+  <div class="wrap">
+    <img src="assets/img/atlantis-logo.png" alt="Atlantis" class="foot-logo">
+    <p>*Prices, offers and availability as published on atlantispuertorico.com; subject to change and to be confirmed by the developer.</p>
+    <p>Artist's renderings: tower image, dusk sequence and 3D residence model. Interior photos of model residences are real.</p>
+    <p>Concept demo prepared for the Atlantis sales team. Not the official website.</p>
+  </div>
+</footer>
+
+<script src="db.js"></script>
+<script src="app.js"></script>
+<script src="ask.js"></script>
+</body>
+</html>

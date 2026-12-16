@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Atlantis · Sales</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/sales/sales.css">
+</head>
+<body>
+
+<!-- Sign in -->
+<main class="login" id="login" hidden>
+  <form class="login-card" id="loginForm">
+    <img src="/assets/img/atlantis-logo.png" alt="Atlantis" class="login-logo">
+    <h1>Sales team</h1>
+    <p class="muted">Sign in to see visit requests and availability.</p>
+    <label>Username<input name="username" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Sign in</button>
+    <p class="login-msg" id="loginMsg" role="alert"></p>
+  </form>
+</main>
+
+<!-- Dashboard -->
+<div id="app" hidden>
+  <header class="bar">
+    <div class="bar-left"><img src="/assets/img/atlantis-logo.png" alt="Atlantis" class="bar-logo"><span>Sales</span></div>
+    <div class="bar-right"><span id="who"></span><a href="/" class="bar-link">Website</a><button type="button" id="logout" class="bar-link">Sign out</button></div>
+  </header>
+
+  <main class="wrap">
+    <div class="head">
+      <h1>Sales overview</h1>
+      <p class="muted small" id="updated"></p>
+    </div>
+
+    <section class="kpis" id="kpis" aria-label="Key figures"></section>
+
+    <section class="grid2">
+      <figure class="card">
+        <figcaption><h2>Visit requests per day</h2><p class="muted small">Last 28 days, by the agent's route</p></figcaption>
+        <div class="legend" id="dayLegend"></div>
+        <div id="perDay" class="chart"></div>
+      </figure>
+      <figure class="card">
+        <figcaption><h2>Demand vs. availability</h2><p class="muted small">Requests per layout and residences still available (floors 2–22)</p></figcaption>
+        <div id="layouts" class="chart"></div>
+      </figure>
+    </section>
+
+    <section class="card">
+      <div class="table-head">
+        <div><h2>Visit requests</h2><p class="muted small">Newest first. Change the status as you follow up.</p></div>
+        <div class="filters">
+          <label>Route <select id="fRoute"><option value="">All</option><option value="priority">Priority</option><option value="standard">Standard</option></select></label>
+          <label>Status <select id="fStatus"><option value="">All</option><option>new</option><option>contacted</option><option>booked</option><option>visited</option><option>lost</option></select></label>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th>Received</th><th>Visitor</th><th>Interest</th><th>Day</th><th>Route</th><th>Why (agent)</th><th>Status</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="sampleNote"></p>
+    </section>
+  </main>
+</div>
+
+<script src="/sales/sales.js"></script>
+</body>
+</html>

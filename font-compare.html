@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlantis — type comparison</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #11191f; color: #f5f6f5; font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; }
+    .app { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 100svh; }
+    aside { padding: 32px 24px; border-right: 1px solid #394148; }
+    .kicker { margin: 0 0 26px; color: #a5b2ba; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 0 0 10px; font-size: 24px; font-weight: 500; letter-spacing: -.04em; }
+    .intro { margin: 0 0 28px; color: #adb7bc; }
+    .options { display: grid; gap: 3px; }
+    .option { text-align: left; width: 100%; padding: 14px; background: transparent; border: 1px solid transparent; color: #f5f6f5; cursor: pointer; }
+    .option:hover { background: #202a30; }
+    .option[aria-pressed="true"] { background: #253039; border-color: #637079; }
+    .option:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .option strong { display: block; font-size: 17px; font-weight: 500; }
+    .option span { display: block; margin-top: 2px; font-size: 12px; color: #aeb9be; }
+    .note { margin: 30px 0 0; color: #9ba9b0; font-size: 12px; }
+    main { display: flex; flex-direction: column; min-width: 0; }
+    .preview-bar { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid #394148; }
+    .preview-bar p { margin: 0; color: #b5c0c6; font-size: 12px; }
+    .preview-bar strong { color: white; font-weight: 500; }
+    .preview-bar a { color: #fff; text-underline-offset: 4px; white-space: nowrap; }
+    iframe { display: block; width: 100%; flex: 1; min-height: 620px; border: 0; background: #182839; }
+    @media (max-width: 760px) {
+      .app { display: flex; flex-direction: column; }
+      aside { padding: 22px 18px; border: 0; }
+      .kicker { margin-bottom: 12px; }
+      .intro { margin-bottom: 16px; }
+      .options { display: flex; overflow-x: auto; gap: 8px; padding: 2px 2px 8px; }
+      .option { min-width: 155px; border-color: #394148; }
+      .note { margin: 10px 0 0; }
+      .preview-bar { padding: 12px 18px; }
+      iframe { height: 75svh; min-height: 500px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <p class="kicker">Atlantis / Design study</p>
+      <h1>Choose the type.</h1>
+      <p class="intro">Switch between five directions on the actual homepage. Hover over a floor to see the type in the interface.</p>
+      <div class="options" aria-label="Font options">
+        <button class="option" data-font="helvetica" aria-pressed="true"><strong style="font-family:'Helvetica Neue',Arial,sans-serif">Helvetica Neue</strong><span>Clean, precise, architectural</span></button>
+        <button class="option" data-font="avenir" aria-pressed="false"><strong style="font-family:'Avenir Next',Avenir,sans-serif">Avenir Next</strong><span>Warm, balanced, understated</span></button>
+        <button class="option" data-font="futura" aria-pressed="false"><strong style="font-family:Futura,'Century Gothic',sans-serif">Futura</strong><span>Geometric, modern, distinctive</span></button>
+        <button class="option" data-font="optima" aria-pressed="false"><strong style="font-family:Optima,Arial,sans-serif">Optima</strong><span>Soft, refined, quietly classical</span></button>
+        <button class="option" data-font="didot" aria-pressed="false"><strong style="font-family:Didot,'Times New Roman',serif">Didot</strong><span>Editorial, elegant, expressive</span></button>
+      </div>
+      <p class="note">The logo stays the same. Fonts may fall back to a similar system font if unavailable on your device.</p>
+    </aside>
+    <main>
+      <div class="preview-bar"><p>Live homepage preview <span aria-hidden="true"> / </span> <strong id="current">Helvetica Neue</strong></p><a href="index.html">Back to site</a></div>
+      <iframe id="preview" src="index.html" title="Atlantis homepage font preview"></iframe>
+    </main>
+  </div>
+  <script>
+    const choices = {
+      helvetica: { name: 'Helvetica Neue', stack: '"Helvetica Neue", Arial, sans-serif' },
+      avenir: { name: 'Avenir Next', stack: '"Avenir Next", Avenir, sans-serif' },
+      futura: { name: 'Futura', stack: 'Futura, "Century Gothic", sans-serif' },
+      optima: { name: 'Optima', stack: 'Optima, Arial, sans-serif' },
+      didot: { name: 'Didot', stack: 'Didot, "Times New Roman", serif' }
+    };
+    const preview = document.getElementById('preview');
+    let selected = 'helvetica';
+    function applyFont() {
+      const doc = preview.contentDocument;
+      if (!doc || !doc.head) return;
+      let style = doc.getElementById('font-comparison');
+      if (!style) { style = doc.createElement('style'); style.id = 'font-comparison'; doc.head.appendChild(style); }
+      style.textContent = `:root { --sans: ${choices[selected].stack} !important; --serif: ${choices[selected].stack} !important; }`;
+      document.getElementById('current').textContent = choices[selected].name;
+    }
+    document.querySelectorAll('.option').forEach(button => button.addEventListener('click', () => {
+      selected = button.dataset.font;
+      document.querySelectorAll('.option').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+      applyFont();
+    }));
+    preview.addEventListener('load', applyFont);
+  </script>
+</body>
+</html>

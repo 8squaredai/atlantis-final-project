@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Atlantis — TikTok reference frames</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101820; color: #f4f5f4; font: 16px/1.5 system-ui, sans-serif; }
+    header { max-width: 1600px; margin: auto; padding: 32px 24px 20px; }
+    h1 { margin: 0 0 6px; font-size: clamp(24px, 3vw, 36px); font-weight: 500; }
+    p { margin: 0; color: #adb9c0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 20px; max-width: 1600px; margin: auto; padding: 12px 24px 48px; }
+    figure { margin: 0; }
+    figure img { display: block; width: 100%; height: auto; background: #202b32; }
+    figcaption { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0 0; }
+    strong { font-size: 17px; font-weight: 600; }
+    span { color: #a7b3b9; font-size: 13px; }
+    .detail strong { color: #bbdbeb; }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <header><h1>TikTok reference · frame by frame</h1><p>One frame per second, with ten extra frames between 6 and 7. Click any frame to see it full size. Frames 16–19 are the TikTok outro.</p></header>
+  <main class="grid" id="frames" aria-label="Numbered video frames"></main>
+  <script>
+    const grid = document.getElementById('frames');
+    for (let n = 1; n <= 19; n++) {
+      const file = `frame-${String(n).padStart(2, '0')}.jpg`;
+      const figure = document.createElement('figure');
+      figure.innerHTML = `<a href="${file}"><img src="${file}" alt="TikTok reference frame ${n}" loading="lazy"></a><figcaption><strong>Frame ${n}</strong><span>~${n - 1}s</span></figcaption>`;
+      grid.appendChild(figure);
+      if (n === 6) {
+        for (let detail = 1; detail <= 10; detail++) {
+          const detailFile = `frame-06-detail-${String(detail).padStart(2, '0')}.jpg`;
+          const frame = document.createElement('figure');
+          frame.className = 'detail';
+          frame.innerHTML = `<a href="${detailFile}"><img src="${detailFile}" alt="TikTok reference frame 6.${detail}" loading="lazy"></a><figcaption><strong>Frame 6.${detail}</strong><span>transition detail</span></figcaption>`;
+          grid.appendChild(frame);
+        }
+      }
+    }
+  </script>
+</body>
+</html>
