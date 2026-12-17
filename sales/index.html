@@ -78,6 +78,25 @@
       </figure>
     </section>
 
+    <section class="ai" aria-label="AI assistant">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Explain with AI</h2>
+          <p class="muted small">Claude reads this week's figures (totals only, no visitor details) and explains them in three sentences.</p>
+        </div>
+        <button class="btn" id="explainBtn" type="button">Explain this week</button>
+        <div class="ai-out" id="explainOut" aria-live="polite"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>AI proposes, you approve</h2>
+          <p class="muted small">Fixed rules decide when something needs action. Claude picks one action and drafts it. Nothing is sent until you approve.</p>
+        </div>
+        <div id="proposal" aria-live="polite"></div>
+        <details class="history"><summary>Past decisions</summary><ol id="history"></ol></details>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="table-head">
         <h2>All requests</h2>

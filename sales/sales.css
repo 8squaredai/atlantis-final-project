@@ -20,7 +20,7 @@ h2 { font-size: 23px; line-height: 1.15; }
 p { margin: 0; }
 .muted { color: var(--ink-2); }
 .small { font-size: 13px; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 
 /* Sign in */
@@ -51,7 +51,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Call now + side column */
 .top { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.queue { border-top: 3px solid var(--act); }
+.queue { border: 1px solid var(--act); }
 .queue-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .q-item { display: grid; grid-template-columns: 168px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .q-item:first-child { border-top: 0; }
@@ -136,3 +136,27 @@ table.requests { width: 100%; border-collapse: collapse; font-size: 14px; }
   .q-meta { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* AI assistant: explain + propose/approve */
+.ai { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; align-items: start; }
+.btn { justify-self: start; padding: 10px 16px; border: 0; background: var(--navy); color: #fff; font-weight: 500; cursor: pointer; }
+.btn:disabled { opacity: .6; cursor: wait; }
+.btn-quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.ai-out { display: grid; gap: 8px; margin-top: 14px; font-size: 15px; }
+.ai-out:empty { display: none; }
+.ai-msg { font-size: 14px; color: var(--ink-2); }
+.ai-msg.error, .ai-out.error { color: var(--critical); }
+.ai-msg.ok { color: var(--ok); font-weight: 500; margin-bottom: 10px; overflow-wrap: anywhere; }
+.signals { margin: 6px 0 14px; padding-left: 18px; font-size: 14px; }
+.proposal { display: grid; gap: 10px; }
+.proposal label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.proposal input, .proposal textarea { padding: 9px 11px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 14px; line-height: 1.45; resize: vertical; }
+.prop-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.prop-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.tag { display: inline-block; padding: 2px 8px; font-size: 12px; font-weight: 500; background: #eef2f6; color: var(--ink); }
+.tag-trello { background: #e8f0f5; }
+.tag-email { background: #f4efe4; }
+.history { margin-top: 16px; font-size: 14px; }
+.history summary { cursor: pointer; color: var(--ink-2); }
+.history ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+@media (max-width: 860px) { .ai { grid-template-columns: 1fr; } }

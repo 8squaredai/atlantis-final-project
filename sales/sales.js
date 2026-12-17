@@ -44,6 +44,7 @@
     $('#who').textContent = data.user;
     $('#updated').textContent = `Updated ${new Date(data.now).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`;
     renderAll();
+    loadAI();
   }
   function renderAll() { renderIntro(); renderQueue(); renderPipeline(); renderWeeks(); renderSellout(); renderRows(); }
 
@@ -210,6 +211,90 @@
   document.addEventListener('mousemove', (e) => { const el = e.target.closest('[data-tip]'); if (el) showTip(el, e.clientX, e.clientY); else tip.hidden = true; });
   document.addEventListener('focusin', (e) => { const el = e.target.closest('[data-tip]'); if (el) { const b = el.getBoundingClientRect(); showTip(el, b.left + b.width / 2, b.top); } });
   document.addEventListener('focusout', () => { tip.hidden = true; });
+
+  // ---------- Explain with AI ----------
+  $('#explainBtn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget, out = $('#explainOut');
+    btn.disabled = true; btn.textContent = 'Explaining…'; out.className = 'ai-out'; out.textContent = '';
+    const r = await api('/api/sales-explain', { method: 'POST', body: '{}' });
+    btn.disabled = false; btn.textContent = 'Explain again';
+    if (r.status === 401) return showLogin();
+    if (r.status !== 200) { out.className = 'ai-out error'; out.textContent = r.body.error || 'Could not get an explanation.'; return; }
+    out.innerHTML = r.body.explanation.split(/(?<=[.!?])\s+(?=(?:Hypothesis|Check):)/).map((t) => `<p>${esc(t)}</p>`).join('')
+      + '<p class="muted small">AI-written from the figures above. Check it against the charts before acting on it.</p>';
+  });
+
+  // ---------- AI proposes, you approve ----------
+  const ACTION_LABEL = { email: 'Email to the sales manager', trello: 'Trello card for the sales team' };
+  const RESULT_LABEL = { approved: 'Approved and sent', rejected: 'Rejected', failed: 'Approved, but sending failed' };
+  let labKey = ''; // kept only in this page's memory, never stored
+
+  async function loadAI() {
+    const r = await api('/api/sales-propose');
+    if (r.status === 200) renderAI(r.body);
+    else $('#proposal').innerHTML = `<p class="ai-msg error">${esc(r.body.error || 'Could not load AI suggestions.')}</p>`;
+  }
+
+  function renderAI({ signals = [], pending, history = [], message, error }) {
+    const box = $('#proposal');
+    const note = error || message ? `<p class="ai-msg ${error ? 'error' : ''}">${esc(error || message)}</p>` : '';
+    if (pending && pending.status === 'pending') {
+      const chosen = pending.signals?.chosen;
+      box.innerHTML = `${note}
+        <form class="proposal" id="proposalForm" data-id="${pending.id}">
+          <p class="prop-kind"><span class="tag tag-${pending.action}">${esc(ACTION_LABEL[pending.action])}</span> <span class="muted small">Proposal #${pending.id} · ${esc(ago(pending.created_at))}</span></p>
+          ${chosen ? `<p class="small"><strong>Rule triggered:</strong> ${esc(chosen.rule)}</p>` : ''}
+          <p class="small"><strong>Why this action:</strong> ${esc(pending.why)}</p>
+          <label>${pending.action === 'email' ? 'Subject' : 'Card title'}<input name="title" maxlength="200" value="${esc(pending.title)}" required></label>
+          <label>${pending.action === 'email' ? 'Email text' : 'Card description'}<textarea name="body" rows="8" maxlength="4000" required>${esc(pending.body)}</textarea></label>
+          <p class="muted small">You can edit the draft before approving. The final text records who approved it.</p>
+          <label>Lab access key <span class="muted">(needed to send; not stored)</span><input name="key" type="password" autocomplete="off" spellcheck="false" value="${esc(labKey)}"></label>
+          <div class="prop-actions">
+            <button class="btn" type="submit" data-decision="approved">Approve &amp; ${pending.action === 'email' ? 'send email' : 'create card'}</button>
+            <button class="btn btn-quiet" type="submit" data-decision="rejected">Reject</button>
+          </div>
+          <p class="ai-msg" id="decideMsg" role="status"></p>
+        </form>`;
+    } else if (pending && pending.status === 'sending') {
+      box.innerHTML = `${note}<p class="ai-msg">Proposal #${pending.id} is being sent right now. Reload in a moment.</p>`;
+    } else if (signals.length) {
+      box.innerHTML = `${note}
+        <p class="small"><strong>${plural(signals.length, 'rule is', 'rules are')} triggered:</strong></p>
+        <ul class="signals">${signals.map((s) => `<li>${esc(s.rule)}</li>`).join('')}</ul>
+        <button class="btn" type="button" id="proposeBtn">Ask AI for a suggestion</button>`;
+    } else {
+      box.innerHTML = `${note}<p class="ai-msg">No rule is triggered right now, so there is nothing to act on.</p>`;
+    }
+    $('#history').innerHTML = history.length ? history.map((h) => `
+      <li><span class="tag tag-${h.action}">${esc(h.action === 'email' ? 'Email' : 'Trello')}</span>
+        <strong>${esc(RESULT_LABEL[h.status] || h.status)}</strong> by ${esc(h.decided_by || '–')}, ${esc(h.decided_at ? received(h.decided_at) : '')}${h.edited ? ' · edited' : ''}<br>
+        <span class="muted small">#${h.id} · ${esc(h.sent_title || h.title)}</span></li>`).join('') : '<li class="muted small">No decisions yet.</li>';
+  }
+
+  $('#proposal').addEventListener('click', async (e) => {
+    if (e.target.id !== 'proposeBtn') return;
+    const btn = e.target; btn.disabled = true; btn.textContent = 'Claude is drafting…';
+    const r = await api('/api/sales-propose', { method: 'POST', body: '{}' });
+    if (r.status === 401) return showLogin();
+    renderAI(r.status === 201 || r.status === 200 || r.status === 409 ? r.body : { ...r.body, signals: [], error: r.body.error || 'Could not get a suggestion.' });
+  });
+
+  $('#proposal').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target, decision = e.submitter?.dataset.decision;
+    if (!decision) return;
+    const f = new FormData(form), msg = $('#decideMsg');
+    labKey = String(f.get('key') || '');
+    if (decision === 'approved' && labKey.trim().length < 32) { msg.className = 'ai-msg error'; msg.textContent = 'Enter your lab access key to approve.'; return; }
+    form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    msg.className = 'ai-msg'; msg.textContent = decision === 'approved' ? 'Sending through the Action Lab…' : 'Recording the rejection…';
+    const r = await api('/api/sales-decide', { method: 'POST', body: JSON.stringify({ id: Number(form.dataset.id), decision, accessKey: decision === 'approved' ? labKey : undefined, title: f.get('title'), body: f.get('body') }) });
+    if (r.status === 401 && !r.body.error?.startsWith('Access key')) return showLogin();
+    if (r.status === 200) { await loadAI(); const done = document.createElement('p'); done.className = 'ai-msg ok'; done.textContent = r.body.message + (r.body.result?.url ? ` ${r.body.result.url}` : ''); $('#proposal').prepend(done); return; }
+    form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    msg.className = 'ai-msg error'; msg.textContent = r.body.error || r.body.message || 'That did not work.';
+    if (r.status === 409 || r.body.state === 'failed') loadAI();
+  });
 
   load();
 })();
