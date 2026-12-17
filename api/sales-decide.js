@@ -1,5 +1,7 @@
 // POST /api/sales-decide — a signed-in person approves or rejects the AI's proposal.
-// { id, decision: "approved" | "rejected", accessKey?, title?, body? }
+// { id, decision: "approved" | "rejected", accessKey?, action?, title?, body? }
+// action lets the approver switch the AI's channel (email ↔ trello); the AI's choice stays in "action",
+// the channel actually used is saved in "sent_action".
 // Reject: nothing is sent; who/when is saved.
 // Approve: the (optionally edited) draft runs through the course Action Lab (/api/actions):
 //   email → the sales manager's test inbox, trello → a card on the team's board.
@@ -67,31 +69,32 @@ export default async function handler(req, res) {
   const draftBody = (typeof body.body === "string" ? body.body : p.body).trim();
   if (!title || !draftBody || draftBody.length > 4000) return release("Title and text can't be empty (text up to 4000 characters). Nothing was sent.", 400);
   const edited = title !== p.title || draftBody !== p.body;
+  const action = ["email", "trello"].includes(body.action) ? body.action : p.action;
 
   // 1) Is the key accepted, and is this action set up in the lab?
   const who = await lab("GET", key);
   if (who.status >= 500 || !who.data?.integrations) return release("The action service isn't reachable. Nothing was sent.", 502);
   if (!who.data.authenticated) return release("Access key not accepted. Nothing was sent.", 401);
-  if (!who.data.integrations[p.action]?.configured) return release(`The ${p.action} action isn't set up in the action lab. Nothing was sent.`, 503);
+  if (!who.data.integrations[action]?.configured) return release(`The ${action} action isn't set up in the action lab. Nothing was sent.`, 503);
 
   // 2) Preview (gives the configured inbox and a snapshot), 3) execute with that snapshot.
-  const prev = await lab("POST", key, { operation: "preview", action: p.action });
+  const prev = await lab("POST", key, { operation: "preview", action: action });
   if (prev.status !== 200 || !prev.data?.snapshot) return release(prev.data?.message || "The action service couldn't prepare the action. Nothing was sent.", 502);
   const stamp = now.replace("T", " ").slice(0, 16) + " UTC";
   const text = `${draftBody}\n\n—\nApproved by ${user} on ${stamp} in the Atlantis sales dashboard (AI-drafted${edited ? ", edited" : ""}, human-approved). Proposal #${id}.`;
-  const draft = p.action === "email" ? { to: prev.data.defaults?.to, subject: title, body: text } : { title, description: text };
-  if (p.action === "email" && !draft.to) return release("No email address is set up in the action lab. Nothing was sent.", 503);
+  const draft = action === "email" ? { to: prev.data.defaults?.to, subject: title, body: text } : { title, description: text };
+  if (action === "email" && !draft.to) return release("No email address is set up in the action lab. Nothing was sent.", 503);
 
-  const run = await lab("POST", key, { operation: "execute", action: p.action, requestId: randomUUID(), confirmed: true, snapshot: prev.data.snapshot, draft });
+  const run = await lab("POST", key, { operation: "execute", action: action, requestId: randomUUID(), confirmed: true, snapshot: prev.data.snapshot, draft });
   const ok = run.status === 200 && ["accepted", "verified"].includes(run.data?.state);
   const result = { sent: ok, state: run.data?.state || "unknown", id: run.data?.id ?? null, url: run.data?.url ?? null, message: run.data?.message || null };
 
   // 4) Record the outcome (also when the action failed).
-  const [row] = await patch(id, "&status=eq.sending", { status: ok ? "approved" : "failed", edited, sent_title: title, sent_body: text, result });
+  const [row] = await patch(id, "&status=eq.sending", { status: ok ? "approved" : "failed", edited, sent_action: action, sent_title: title, sent_body: text, result });
   return res.status(ok ? 200 : 502).json({
     state: ok ? "approved" : "failed",
     message: ok
-      ? (p.action === "email" ? "Approved. The email was accepted for delivery." : "Approved. The Trello card was created.")
+      ? (action === "email" ? "Approved. The email was accepted for delivery." : "Approved. The Trello card was created.")
       : (run.data?.message || "The action did not go through."),
     result,
     proposal: row || null,

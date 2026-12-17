@@ -226,6 +226,10 @@
 
   // ---------- AI proposes, you approve ----------
   const ACTION_LABEL = { email: 'Email to the sales manager', trello: 'Trello card for the sales team' };
+  const CHANNEL = {
+    email: { title: 'Subject', body: 'Email text', approve: 'Approve &amp; send email' },
+    trello: { title: 'Card title', body: 'Card description', approve: 'Approve &amp; create card' },
+  };
   const RESULT_LABEL = { approved: 'Approved and sent', rejected: 'Rejected', failed: 'Approved, but sending failed' };
   let labKey = ''; // kept only in this page's memory, never stored
 
@@ -242,15 +246,18 @@
       const chosen = pending.signals?.chosen;
       box.innerHTML = `${note}
         <form class="proposal" id="proposalForm" data-id="${pending.id}">
-          <p class="prop-kind"><span class="tag tag-${pending.action}">${esc(ACTION_LABEL[pending.action])}</span> <span class="muted small">Proposal #${pending.id} · ${esc(ago(pending.created_at))}</span></p>
+          <p class="prop-kind"><span class="muted small">Proposal #${pending.id} · ${esc(ago(pending.created_at))} · AI suggests: ${esc(ACTION_LABEL[pending.action])}</span></p>
+          <fieldset class="channel"><legend>Send as</legend>
+            ${['trello', 'email'].map((a) => `<label><input type="radio" name="action" value="${a}"${a === pending.action ? ' checked' : ''}> ${a === 'email' ? 'Email to the sales manager' : 'Trello card'}</label>`).join('')}
+          </fieldset>
           ${chosen ? `<p class="small"><strong>Rule triggered:</strong> ${esc(chosen.rule)}</p>` : ''}
           <p class="small"><strong>Why this action:</strong> ${esc(pending.why)}</p>
-          <label>${pending.action === 'email' ? 'Subject' : 'Card title'}<input name="title" maxlength="200" value="${esc(pending.title)}" required></label>
-          <label>${pending.action === 'email' ? 'Email text' : 'Card description'}<textarea name="body" rows="8" maxlength="4000" required>${esc(pending.body)}</textarea></label>
+          <label><span id="titleLabel">${CHANNEL[pending.action].title}</span><input name="title" maxlength="200" value="${esc(pending.title)}" required></label>
+          <label><span id="bodyLabel">${CHANNEL[pending.action].body}</span><textarea name="body" rows="8" maxlength="4000" required>${esc(pending.body)}</textarea></label>
           <p class="muted small">You can edit the draft before approving. The final text records who approved it.</p>
           <label>Lab access key <span class="muted">(needed to send; not stored)</span><input name="key" type="password" autocomplete="off" spellcheck="false" value="${esc(labKey)}"></label>
           <div class="prop-actions">
-            <button class="btn" type="submit" data-decision="approved">Approve &amp; ${pending.action === 'email' ? 'send email' : 'create card'}</button>
+            <button class="btn" type="submit" data-decision="approved" id="approveBtn">${CHANNEL[pending.action].approve}</button>
             <button class="btn btn-quiet" type="submit" data-decision="rejected">Reject</button>
           </div>
           <p class="ai-msg" id="decideMsg" role="status"></p>
@@ -266,8 +273,8 @@
       box.innerHTML = `${note}<p class="ai-msg">No rule is triggered right now, so there is nothing to act on.</p>`;
     }
     $('#history').innerHTML = history.length ? history.map((h) => `
-      <li><span class="tag tag-${h.action}">${esc(h.action === 'email' ? 'Email' : 'Trello')}</span>
-        <strong>${esc(RESULT_LABEL[h.status] || h.status)}</strong> by ${esc(h.decided_by || '–')}, ${esc(h.decided_at ? received(h.decided_at) : '')}${h.edited ? ' · edited' : ''}<br>
+      <li><span class="tag tag-${h.sent_action || h.action}">${esc((h.sent_action || h.action) === 'email' ? 'Email' : 'Trello')}</span>
+        <strong>${esc(RESULT_LABEL[h.status] || h.status)}</strong> by ${esc(h.decided_by || '–')}, ${esc(h.decided_at ? received(h.decided_at) : '')}${h.edited ? ' · edited' : ''}${h.sent_action && h.sent_action !== h.action ? ' · channel switched' : ''}<br>
         <span class="muted small">#${h.id} · ${esc(h.sent_title || h.title)}</span></li>`).join('') : '<li class="muted small">No decisions yet.</li>';
   }
 
@@ -279,6 +286,12 @@
     renderAI(r.status === 201 || r.status === 200 || r.status === 409 ? r.body : { ...r.body, signals: [], error: r.body.error || 'Could not get a suggestion.' });
   });
 
+  $('#proposal').addEventListener('change', (e) => {
+    if (e.target.name !== 'action') return;
+    const c = CHANNEL[e.target.value];
+    $('#titleLabel').textContent = c.title; $('#bodyLabel').textContent = c.body; $('#approveBtn').innerHTML = c.approve;
+  });
+
   $('#proposal').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target, decision = e.submitter?.dataset.decision;
@@ -288,7 +301,7 @@
     if (decision === 'approved' && labKey.trim().length < 32) { msg.className = 'ai-msg error'; msg.textContent = 'Enter your lab access key to approve.'; return; }
     form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     msg.className = 'ai-msg'; msg.textContent = decision === 'approved' ? 'Sending through the Action Lab…' : 'Recording the rejection…';
-    const r = await api('/api/sales-decide', { method: 'POST', body: JSON.stringify({ id: Number(form.dataset.id), decision, accessKey: decision === 'approved' ? labKey : undefined, title: f.get('title'), body: f.get('body') }) });
+    const r = await api('/api/sales-decide', { method: 'POST', body: JSON.stringify({ id: Number(form.dataset.id), decision, accessKey: decision === 'approved' ? labKey : undefined, action: f.get('action'), title: f.get('title'), body: f.get('body') }) });
     if (r.status === 401 && !r.body.error?.startsWith('Access key')) return showLogin();
     if (r.status === 200) { await loadAI(); const done = document.createElement('p'); done.className = 'ai-msg ok'; done.textContent = r.body.message + (r.body.result?.url ? ` ${r.body.result.url}` : ''); $('#proposal').prepend(done); return; }
     form.querySelectorAll('button').forEach((b) => { b.disabled = false; });

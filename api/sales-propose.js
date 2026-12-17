@@ -31,7 +31,7 @@ const SCHEMA = {
   },
 };
 
-const FIELDS = "id,created_at,created_by,action,why,title,body,status,decided_by,decided_at,edited,sent_title,sent_body,result,signals";
+const FIELDS = "id,created_at,created_by,action,why,title,body,status,decided_by,decided_at,edited,sent_action,sent_title,sent_body,result,signals";
 
 async function openAndHistory() {
   const [p, h] = await Promise.all([
