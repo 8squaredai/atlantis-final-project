@@ -35,5 +35,7 @@ export function sessionUser(req) {
   if (!raw) return null;
   const [u, exp, sig] = raw.slice(COOKIE.length + 1).split(".");
   if (!u || !exp || !sig || !safeEqual(sig, sign(`${u}.${exp}`)) || Number(exp) < Date.now()) return null;
-  return Buffer.from(u, "base64url").toString();
+  const user = Buffer.from(u, "base64url").toString();
+  // A changed username signs everyone out who signed in under the old one.
+  return safeEqual(user, process.env.SALES_USERNAME) ? user : null;
 }

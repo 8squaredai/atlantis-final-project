@@ -10,8 +10,9 @@ grep -E '^[A-Z0-9_]+=' .env.local | while IFS= read -r line; do
   case "$name" in VERCEL_*) continue ;; esac
   if [ -z "$value" ]; then echo "  – $name (empty, skipped)"; continue; fi
   flag=""; case " $SENSITIVE " in *" $name "*) flag="--sensitive" ;; esac
-  npx --yes vercel@latest env rm "$name" production --yes >/dev/null 2>&1
-  if printf '%s' "$value" | npx --yes vercel@latest env add "$name" production $flag >/dev/null 2>&1; then
+  # Update the value if the variable exists; otherwise add it.
+  if printf '%s' "$value" | npx --yes vercel@latest env update "$name" --environment production --yes >/dev/null 2>&1 \
+     || printf '%s' "$value" | npx --yes vercel@latest env add "$name" --environment production $flag >/dev/null 2>&1; then
     echo "  ✓ $name${flag:+ (sensitive)}"
   else
     echo "  ✗ $name could not be added"

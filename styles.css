@@ -228,7 +228,7 @@ body.inside .res-panel { opacity: 0; translate: 30px -50%; pointer-events: none;
   .res-grid { grid-template-columns: repeat(2, 1fr); }
   .am-grid { grid-template-columns: repeat(2, 1fr); }
   .stats { grid-template-columns: repeat(2, 1fr); }
-  .nav a:not(.nav-cta) { display: none; }
+  .nav a:not(.nav-cta):not(.nav-staff) { display: none; }
   .plate-wrap { grid-template-columns: 1fr; min-height: 0; }
   .legend { display: none; }
   .res-frame { left: 50%; top: 30svh; width: min(100vw, calc(50svh * 16 / 9)); }
@@ -426,3 +426,7 @@ body.touring .res-label { bottom: 86px; }
 .visit-for:empty { display: none; }
 .form-msg.error { color: #a23b2a; }
 .form .btn[disabled] { opacity: .5; cursor: wait; }
+
+/* Small staff link to the sales dashboard */
+.nav a.nav-staff { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: -8px -8px -8px 0; border-radius: 50%; opacity: .75; transition: opacity .2s, background .2s; }
+.nav a.nav-staff:hover, .nav a.nav-staff:focus-visible { opacity: 1; background: rgba(255,255,255,.12); }
